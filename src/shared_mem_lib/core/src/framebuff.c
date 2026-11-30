@@ -63,8 +63,6 @@ bool add_ring(FrameBuffer *fb, Encoding enc)
 
 
     free_ringbuffer(&rb);
-    if (present)
-        return true;
 
     char id_str[80];
     write_uint256(id_str, enc.id);
