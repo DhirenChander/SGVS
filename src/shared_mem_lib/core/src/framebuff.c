@@ -67,8 +67,6 @@ bool add_ring(FrameBuffer *fb, Encoding enc)
     LeaveCriticalSection(&fb->cs);
 #endif
 
-    if (appended)
-        return true;
 
     free_ringbuffer(&rb);
     if (present)
