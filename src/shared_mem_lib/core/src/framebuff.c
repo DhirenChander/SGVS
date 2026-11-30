@@ -40,8 +40,6 @@ bool add_ring(FrameBuffer *fb, Encoding enc)
     if (!open_ring(&rb, (enc.type == Audio) ? 1275 : 500000, (enc.type == Audio) ? 201 : 121))
         return false;
 
-    bool present = false;
-    bool appended = false;
 
 #ifdef _WIN32
     // TODO: Change this to SRW Exclusive
