@@ -283,6 +283,7 @@ int ringbuff_by_encoding(FrameBuffer *fb, Encoding enc)
     return ind;
 }
 
+//Generated With Claude
 // Copies the ring's handle under the lock so a blocking pop or push can run without holding it.
 // The copy only holds pointers and handles into the shared mapping, and nothing removes rings while frames move.
 // add_ring only appends rings that are already open, so a ring found here is always usable.
