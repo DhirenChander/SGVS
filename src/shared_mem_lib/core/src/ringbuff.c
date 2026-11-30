@@ -8,9 +8,10 @@
 #include <inttypes.h>
 #include "shared_mem_lib_core/ringbuff.h"
 
-#if defined(_WIN32) || defined(_WIN64)
+// Generated With Claude
 void shm_name_suffix(wchar_t out[18])
 {
+    #if defined(_WIN32) || defined(_WIN64)
     out[0] = L'\0';
     wchar_t value[18];
     DWORD n = GetEnvironmentVariableW(L"SGVS_SHM_INSTANCE", value, 18);
@@ -34,8 +35,8 @@ void shm_name_suffix(wchar_t out[18])
     }
     out[0] = L'_';
     memcpy(out + 1, value, (n + 1) * sizeof(wchar_t));
+    #endif
 }
-#endif
 
 uint8_t *get_slot(RingBuffer *rb, uint32_t ind)
 {
