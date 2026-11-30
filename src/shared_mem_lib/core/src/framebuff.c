@@ -31,9 +31,6 @@ bool config_has_encoding(Config *conf, Encoding enc)
     return false;
 }
 
-// Opens the ring first, without the lock (mapping a video ring takes a while), then appends it under the lock.
-// Several threads can add the same encoding at once (each one aligning to the config): the first to append wins
-// and the others free their copy, so every ring is in the list once and every entry in it is fully opened.
 bool add_ring(FrameBuffer *fb, Encoding enc)
 {
     RingBuffer rb;
