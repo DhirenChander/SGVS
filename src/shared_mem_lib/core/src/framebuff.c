@@ -46,21 +46,15 @@ bool add_ring(FrameBuffer *fb, Encoding enc)
     EnterCriticalSection(&fb->cs);
 #endif
 
-    for (int i = 0; i < fb->ring_count && !present; i++)
-        present = uint256_eq(fb->rings[i].id, enc.id);
-
-    if (!present)
+    // TODO: Use a more efficient allocating strategy when allocating rings
+    // realloc into a temporary: on failure the old list is still valid
+    RingBuffer *grown = (RingBuffer *)realloc(fb->rings, (fb->ring_count + 1) * sizeof(RingBuffer));
+    if (grown != nullptr)
     {
-        // TODO: Use a more efficient allocating strategy when allocating rings
-        // realloc into a temporary: on failure the old list is still valid
-        RingBuffer *grown = (RingBuffer *)realloc(fb->rings, (fb->ring_count + 1) * sizeof(RingBuffer));
-        if (grown != nullptr)
-        {
-            fb->rings = grown;
-            fb->rings[fb->ring_count] = rb;
-            fb->ring_count += 1;
-            appended = true;
-        }
+        fb->rings = grown;
+        fb->rings[fb->ring_count] = rb;
+        fb->ring_count += 1;
+        return true;
     }
 
 #ifdef _WIN32
