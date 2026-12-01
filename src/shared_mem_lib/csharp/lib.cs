@@ -152,14 +152,9 @@ public struct GCFrame
 }
 
 [StructLayout(LayoutKind.Sequential)]
-public struct CriticalSection
+public struct SRWLOCK
 {
-    private IntPtr DebugInfo;      // PRTL_CRITICAL_SECTION_DEBUG
-    private int LockCount;         // LONG
-    private int RecursionCount;    // LONG
-    private IntPtr OwningThread;   // HANDLE
-    private IntPtr LockSemaphore;  // HANDLE
-    private UIntPtr SpinCount;     // ULONG_PTR
+    public IntPtr Ptr;
 }
 
 [InlineArray(4)]
@@ -193,7 +188,7 @@ public unsafe struct FrameBuffer
     public void* config; // Config*
 #if WINDOWS
     public IntPtr encs_ev, conf_map, conf_mu;
-    public CriticalSection cs;
+    public SRWLOCK cs;
 #endif
     public byte ring_count;
 }

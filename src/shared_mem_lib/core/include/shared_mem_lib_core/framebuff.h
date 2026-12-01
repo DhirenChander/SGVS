@@ -43,8 +43,8 @@ extern "C"
 #ifdef _WIN32
                 // Encs_ev is using for encoding updates, msg_evs is used for any other config updates
                 HANDLE encs_ev, conf_map, conf_mu;
-                // TODO: Change this to an SRW lock
-                CRITICAL_SECTION cs;
+                // Locks ring array movement 
+                SRWLOCK ring_lock;
 #endif
                 uint8_t ring_count;
         } FrameBuffer;
