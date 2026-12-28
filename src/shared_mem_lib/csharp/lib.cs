@@ -195,7 +195,7 @@ public unsafe struct FrameBuffer
     public IntPtr encs_ev, conf_map, conf_mu;
     public CriticalSection cs;
 #endif
-    public byte ring_count;
+    public byte ring_count, ring_cap;
 }
 
 /*

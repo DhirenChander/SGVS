@@ -46,7 +46,7 @@ extern "C"
                 // TODO: Change this to an SRW lock
                 CRITICAL_SECTION cs;
 #endif
-                uint8_t ring_count;
+                uint8_t ring_count, ring_cap;
         } FrameBuffer;
 
         bool new_framebuffer(FrameBuffer *out);

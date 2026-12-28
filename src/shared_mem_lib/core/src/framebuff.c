@@ -40,27 +40,37 @@ bool add_ring(FrameBuffer *fb, Encoding enc)
     if (!open_ring(&rb, (enc.type == Audio) ? 1275 : 500000, (enc.type == Audio) ? 201 : 121))
         return false;
 
-
 #ifdef _WIN32
     // TODO: Change this to SRW Exclusive
     EnterCriticalSection(&fb->cs);
 #endif
 
-    // TODO: Use a more efficient allocating strategy when allocating rings
-    // realloc into a temporary: on failure the old list is still valid
-    RingBuffer *grown = (RingBuffer *)realloc(fb->rings, (fb->ring_count + 1) * sizeof(RingBuffer));
-    if (grown != nullptr)
+    if (fb->ring_count >= fb->ring_cap)
     {
-        fb->rings = grown;
+        RingBuffer *grown = (RingBuffer *)realloc(fb->rings, (fb->ring_cap * 2 * sizeof(RingBuffer)));
+
+        if (grown != nullptr)
+        {
+            fb->rings = grown;
+            fb->ring_cap *= 2;
+        }
+    }
+
+    bool added = false;
+
+    if (fb->ring_count < fb->ring_cap)
+    {
         fb->rings[fb->ring_count] = rb;
         fb->ring_count += 1;
-        return true;
+        added = true;
     }
 
 #ifdef _WIN32
     LeaveCriticalSection(&fb->cs);
 #endif
 
+    if (added)
+        return true;
 
     free_ringbuffer(&rb);
 
@@ -88,19 +98,25 @@ bool remove_ring(FrameBuffer *fb, Encoding enc)
 
     memmove(&fb->rings[rb_ind], &fb->rings[rb_ind + 1], (fb->ring_count - rb_ind - 1) * sizeof(RingBuffer));
     fb->ring_count -= 1;
-    fb->rings = (RingBuffer *)realloc(fb->rings, fb->ring_count * sizeof(RingBuffer));
+
+    if (fb->ring_count <= fb->ring_cap / 4)
+    {
+        RingBuffer *shrunk = (RingBuffer *)realloc(fb->rings, fb->ring_cap * sizeof(RingBuffer) / 2);
+
+        if (shrunk != nullptr)
+        {
+            fb->ring_cap /= 2;
+            fb->rings = shrunk;
+        }
+        else
+        {
+            printf("Warning: Failed to shrink ringbuffer...\n");
+        }
+    }
 
 #ifdef _WIN32
     LeaveCriticalSection(&fb->cs);
 #endif
-
-    if (fb->rings == nullptr)
-    {
-        char id_str[80];
-        write_uint256(id_str, enc.id);
-        printf("Unable to allocate remove ring for encoding: %s\n", id_str);
-        return false;
-    }
 
     return true;
 }
@@ -268,10 +284,10 @@ int ringbuff_by_encoding(FrameBuffer *fb, Encoding enc)
     return ind;
 }
 
-//Generated With Claude
-// Copies the ring's handle under the lock so a blocking pop or push can run without holding it.
-// The copy only holds pointers and handles into the shared mapping, and nothing removes rings while frames move.
-// add_ring only appends rings that are already open, so a ring found here is always usable.
+// Generated With Claude
+//  Copies the ring's handle under the lock so a blocking pop or push can run without holding it.
+//  The copy only holds pointers and handles into the shared mapping, and nothing removes rings while frames move.
+//  add_ring only appends rings that are already open, so a ring found here is always usable.
 static bool copy_ring_by_encoding(FrameBuffer *fb, Encoding enc, RingBuffer *out)
 {
     bool found = false;
@@ -373,8 +389,9 @@ bool push_frames(FrameBuffer *fb, Frame *f, uint32_t frame_count)
 bool new_framebuffer(FrameBuffer *out)
 {
     // TODO: Use a more efficient allocating strategy when allocating rings
-    out->rings = malloc(0);
+    out->rings = (RingBuffer *)malloc(8 * sizeof(RingBuffer));
     out->ring_count = 0;
+    out->ring_cap = 8;
 
     uint64_t conf_size = sizeof(Config);
     Config *config;
