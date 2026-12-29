@@ -40,7 +40,6 @@ bool add_ring(FrameBuffer *fb, Encoding enc)
     if (!open_ring(&rb, (enc.type == Audio) ? 1275 : 500000, (enc.type == Audio) ? 201 : 121))
         return false;
 
-
 #ifdef _WIN32
     AcquireSRWLockExclusive(&fb->ring_lock);
 #endif
@@ -53,13 +52,17 @@ bool add_ring(FrameBuffer *fb, Encoding enc)
         fb->rings = grown;
         fb->rings[fb->ring_count] = rb;
         fb->ring_count += 1;
+
+#ifdef _WIN32
+        ReleaseSRWLockExclusive(&fb->ring_lock);
+#endif
+
         return true;
     }
 
 #ifdef _WIN32
     ReleaseSRWLockExclusive(&fb->ring_lock);
 #endif
-
 
     free_ringbuffer(&rb);
 
@@ -119,6 +122,8 @@ bool request_encoding(FrameBuffer *fb, Encoding enc)
     }
 #endif
 
+    fprintf(stderr, "Acquired Mutex\n");
+
     for (int i = 0; i < MAX_ENCODINGS; i++)
     {
         if (enc_eq(fb->config->encodings[i], nil))
@@ -128,6 +133,8 @@ bool request_encoding(FrameBuffer *fb, Encoding enc)
 #ifdef _WIN32
             ReleaseMutex(fb->conf_mu);
 #endif
+
+            fprintf(stderr, "Released Mutex\n");
 
             if (!add_ring(fb, enc))
             {
@@ -147,6 +154,8 @@ bool request_encoding(FrameBuffer *fb, Encoding enc)
 #ifdef _WIN32
     ReleaseMutex(fb->conf_mu);
 #endif
+
+    fprintf(stderr, "None found, released mutex...\n");
 
     return false;
 }
@@ -266,10 +275,10 @@ int ringbuff_by_encoding(FrameBuffer *fb, Encoding enc)
     return ind;
 }
 
-//Generated With Claude
-// Copies the ring's handle under the lock so a blocking pop or push can run without holding it.
-// The copy only holds pointers and handles into the shared mapping, and nothing removes rings while frames move.
-// add_ring only appends rings that are already open, so a ring found here is always usable.
+// Generated With Claude
+//  Copies the ring's handle under the lock so a blocking pop or push can run without holding it.
+//  The copy only holds pointers and handles into the shared mapping, and nothing removes rings while frames move.
+//  add_ring only appends rings that are already open, so a ring found here is always usable.
 static bool copy_ring_by_encoding(FrameBuffer *fb, Encoding enc, RingBuffer *out)
 {
     bool found = false;
