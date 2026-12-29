@@ -41,8 +41,7 @@ bool add_ring(FrameBuffer *fb, Encoding enc)
         return false;
 
 #ifdef _WIN32
-    // TODO: Change this to SRW Exclusive
-    EnterCriticalSection(&fb->cs);
+    AcquireSRWLockExclusive(&fb->ring_lock);
 #endif
 
     if (fb->ring_count >= fb->ring_cap)
@@ -62,15 +61,17 @@ bool add_ring(FrameBuffer *fb, Encoding enc)
     {
         fb->rings[fb->ring_count] = rb;
         fb->ring_count += 1;
-        added = true;
+
+#ifdef _WIN32
+        ReleaseSRWLockExclusive(&fb->ring_lock);
+#endif
+
+        return true;
     }
 
 #ifdef _WIN32
-    LeaveCriticalSection(&fb->cs);
+    ReleaseSRWLockExclusive(&fb->ring_lock);
 #endif
-
-    if (added)
-        return true;
 
     free_ringbuffer(&rb);
 
@@ -92,8 +93,7 @@ bool remove_ring(FrameBuffer *fb, Encoding enc)
     free_ringbuffer(&fb->rings[rb_ind]);
 
 #ifdef _WIN32
-    // TODO: Change this to SRW Exclusive
-    EnterCriticalSection(&fb->cs);
+    AcquireSRWLockExclusive(&fb->ring_lock);
 #endif
 
     memmove(&fb->rings[rb_ind], &fb->rings[rb_ind + 1], (fb->ring_count - rb_ind - 1) * sizeof(RingBuffer));
@@ -115,7 +115,7 @@ bool remove_ring(FrameBuffer *fb, Encoding enc)
     }
 
 #ifdef _WIN32
-    LeaveCriticalSection(&fb->cs);
+    ReleaseSRWLockExclusive(&fb->ring_lock);
 #endif
 
     return true;
@@ -137,6 +137,8 @@ bool request_encoding(FrameBuffer *fb, Encoding enc)
     }
 #endif
 
+    fprintf(stderr, "Acquired Mutex\n");
+
     for (int i = 0; i < MAX_ENCODINGS; i++)
     {
         if (enc_eq(fb->config->encodings[i], nil))
@@ -146,6 +148,8 @@ bool request_encoding(FrameBuffer *fb, Encoding enc)
 #ifdef _WIN32
             ReleaseMutex(fb->conf_mu);
 #endif
+
+            fprintf(stderr, "Released Mutex\n");
 
             if (!add_ring(fb, enc))
             {
@@ -165,6 +169,8 @@ bool request_encoding(FrameBuffer *fb, Encoding enc)
 #ifdef _WIN32
     ReleaseMutex(fb->conf_mu);
 #endif
+
+    fprintf(stderr, "None found, released mutex...\n");
 
     return false;
 }
@@ -265,7 +271,7 @@ int ringbuff_by_encoding(FrameBuffer *fb, Encoding enc)
     int ind = -1;
 
 #ifdef _WIN32
-    EnterCriticalSection(&fb->cs);
+    AcquireSRWLockShared(&fb->ring_lock);
 #endif
 
     for (int i = 0; i < fb->ring_count; i++)
@@ -278,7 +284,7 @@ int ringbuff_by_encoding(FrameBuffer *fb, Encoding enc)
     }
 
 #ifdef _WIN32
-    LeaveCriticalSection(&fb->cs);
+    ReleaseSRWLockShared(&fb->ring_lock);
 #endif
 
     return ind;
@@ -293,7 +299,7 @@ static bool copy_ring_by_encoding(FrameBuffer *fb, Encoding enc, RingBuffer *out
     bool found = false;
 
 #ifdef _WIN32
-    EnterCriticalSection(&fb->cs);
+    AcquireSRWLockShared(&fb->ring_lock);
 #endif
 
     for (int i = 0; i < fb->ring_count; i++)
@@ -307,7 +313,7 @@ static bool copy_ring_by_encoding(FrameBuffer *fb, Encoding enc, RingBuffer *out
     }
 
 #ifdef _WIN32
-    LeaveCriticalSection(&fb->cs);
+    ReleaseSRWLockShared(&fb->ring_lock);
 #endif
 
     return found;
@@ -470,7 +476,7 @@ bool new_framebuffer(FrameBuffer *out)
         return false;
     }
 
-    InitializeCriticalSection(&out->cs);
+    InitializeSRWLock(&out->ring_lock);
     ReleaseMutex(out->conf_mu);
 #endif
 
@@ -496,7 +502,6 @@ void free_framebuffer(FrameBuffer *fb)
     CloseHandle(fb->conf_map);
     CloseHandle(fb->encs_ev);
     CloseHandle(fb->conf_mu);
-    DeleteCriticalSection(&fb->cs);
 #endif
 }
 
