@@ -93,19 +93,34 @@ static DWORD WINAPI blocking_pop_thread(LPVOID param)
 
 void test_blocking_pop_on_one_ring_does_not_block_push_on_another(void)
 {
+    fprintf(stderr, "Testing blocking pop on multiple rings\n");
+
     FrameBuffer fb;
     TEST_ASSERT_TRUE(new_framebuffer(&fb));
 
+    fprintf(stderr, "Created buffer\n");
+
     Encoding popped = new_audio_encoding(true);
     set_encoding_incoming(&popped);
+
+    fprintf(stderr, "Created incoming encoding\n");
+
     Encoding pushed = new_audio_encoding(true);
     set_encoding_outgoing(&pushed);
+
+    fprintf(stderr, "Created outgoing encoding\n");
+
     TEST_ASSERT_TRUE(request_encoding(&fb, popped));
     TEST_ASSERT_TRUE(request_encoding(&fb, pushed));
+
+    fprintf(stderr, "Requested encodings\n");
 
     PopArgs args = {&fb, popped};
     HANDLE thread = CreateThread(NULL, 0, blocking_pop_thread, &args, 0, NULL);
     TEST_ASSERT_NOT_NULL(thread);
+
+    fprintf(stderr, "Started threads and sleeping\n");
+
     Sleep(100); // let the thread start waiting
 
     uint8_t data[8] = {1, 2, 3, 4, 5, 6, 7, 8};
@@ -117,6 +132,8 @@ void test_blocking_pop_on_one_ring_does_not_block_push_on_another(void)
     ULONGLONG start = GetTickCount64();
     bool ok = push_frames(&fb, &frame, 1);
     ULONGLONG elapsed = GetTickCount64() - start;
+
+    fprintf(stderr, "Pushed Frames\n");
 
     TEST_ASSERT_TRUE(ok);
     TEST_ASSERT_LESS_THAN_UINT64(200, elapsed);
@@ -194,7 +211,10 @@ static DWORD WINAPI align_thread(LPVOID param)
 // must still end up in the list exactly once, and work
 void test_threads_aligning_at_once_add_each_ring_once(void)
 {
-    enum { THREADS = 8 };
+    enum
+    {
+        THREADS = 8
+    };
     FrameBuffer owner;
     FrameBuffer fb;
     TEST_ASSERT_TRUE(new_framebuffer(&owner));
