@@ -1,1 +1,1 @@
-ctest --test-dir cpp_build -C Debug %1
+ctest --test-dir cpp_build -C Debug %~1

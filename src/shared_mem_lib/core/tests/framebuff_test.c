@@ -211,6 +211,8 @@ static DWORD WINAPI align_thread(LPVOID param)
 // must still end up in the list exactly once, and work
 void test_threads_aligning_at_once_add_each_ring_once(void)
 {
+    SetEnvironmentVariableA("SGVS_SHM_INSTANCE", "isoc");
+
     enum
     {
         THREADS = 8
@@ -219,6 +221,8 @@ void test_threads_aligning_at_once_add_each_ring_once(void)
     FrameBuffer fb;
     TEST_ASSERT_TRUE(new_framebuffer(&owner));
     TEST_ASSERT_TRUE(new_framebuffer(&fb));
+
+    SetEnvironmentVariableA("SGVS_SHM_INSTANCE", "");
 
     Encoding enc = new_video_encoding(3000, 3000, 720, 1280, 30);
     set_encoding_outgoing(&enc);
@@ -244,6 +248,7 @@ void test_threads_aligning_at_once_add_each_ring_once(void)
     }
     CloseHandle(go);
     TEST_ASSERT_EQUAL_UINT32(rings_before + 1, fb.ring_count);
+    fprintf(stderr, "Passed ring count test.\n");
 
     uint8_t data[4] = {9, 8, 7, 6};
     Frame frame = {0};
@@ -259,6 +264,7 @@ void test_threads_aligning_at_once_add_each_ring_once(void)
     uint32_t count = 0;
     TEST_ASSERT_TRUE(blocking_pop_frames(&fb, enc, &out, &count, 1, 1000));
     TEST_ASSERT_EQUAL_UINT32(1, count);
+    fprintf(stderr, "Passed frame count test.\n");
     TEST_ASSERT_EQUAL_UINT8_ARRAY(data, buf, sizeof(data));
 
     free_framebuffer(&fb);

@@ -55,8 +55,6 @@ bool add_ring(FrameBuffer *fb, Encoding enc)
         }
     }
 
-    bool added = false;
-
     if (fb->ring_count < fb->ring_cap)
     {
         fb->rings[fb->ring_count] = rb;
@@ -77,7 +75,7 @@ bool add_ring(FrameBuffer *fb, Encoding enc)
 
     char id_str[80];
     write_uint256(id_str, enc.id);
-    printf("Unable to allocate new ring for encoding: %s\n", id_str);
+    fprintf(stderr, "Unable to allocate new ring for encoding: %s\n", id_str);
     return false;
 }
 
@@ -110,7 +108,7 @@ bool remove_ring(FrameBuffer *fb, Encoding enc)
         }
         else
         {
-            printf("Warning: Failed to shrink ringbuffer...\n");
+            fprintf(stderr, "Warning: Failed to shrink ringbuffer...\n");
         }
     }
 
@@ -509,6 +507,13 @@ bool align_rings_to_config(FrameBuffer *fb)
 {
     Encoding nil = nil_encoding();
 
+#ifdef _WIN32
+    if (WaitForSingleObject(fb->conf_mu, INFINITE) != WAIT_OBJECT_0)
+    {
+        return false;
+    }
+#endif
+
     for (int i = 0; i < MAX_ENCODINGS; i++)
     {
         if (!enc_eq(fb->config->encodings[i], nil))
@@ -517,12 +522,21 @@ bool align_rings_to_config(FrameBuffer *fb)
 
             if (ind == -1)
             {
+                fprintf(stderr, "Aligning for encoding %llu\n", fb->config->encodings[i].id.limbs[0]);
                 if (!add_ring(fb, fb->config->encodings[i]))
+                {
+#ifdef _WIN32
+                    ReleaseMutex(fb->conf_mu);
+#endif
                     return false;
+                }
             }
         }
     }
 
+#ifdef _WIN32
+    ReleaseMutex(fb->conf_mu);
+#endif
     return true;
     // TODO: Add code to delete old rings
 }
