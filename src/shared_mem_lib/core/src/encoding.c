@@ -16,6 +16,19 @@ bool uint256_eq(uint256_t a, uint256_t b)
     return a.limbs[0] == b.limbs[0] && a.limbs[1] == b.limbs[1] && a.limbs[2] == b.limbs[2] && a.limbs[3] == b.limbs[3];
 }
 
+int uint256_cmp(uint256_t a, uint256_t b)
+{
+    for (int i = 3; i >= 0; i--)
+    {
+        if (a.limbs[i] == b.limbs[i])
+            continue;
+
+        return a.limbs[i] > b.limbs[i] ? 1 : -1;
+    }
+
+    return 0;
+}
+
 int write_uint256(char *buff, uint256_t val)
 {
     return sprintf(buff, "%016" PRIx64 "%016" PRIx64 "%016" PRIx64 "%016" PRIx64, val.limbs[0], val.limbs[1], val.limbs[2], val.limbs[3]);
@@ -113,4 +126,9 @@ Encoding nil_encoding(void)
 bool enc_eq(Encoding a, Encoding b)
 {
     return uint256_eq(a.id, b.id);
+}
+
+int enc_cmp(Encoding a, Encoding b)
+{
+    return uint256_cmp(a.id, b.id);
 }

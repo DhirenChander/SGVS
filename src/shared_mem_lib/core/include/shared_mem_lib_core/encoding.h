@@ -67,7 +67,9 @@ extern "C"
     bool is_incoming_encoding(Encoding enc);
     bool is_outgoing_encoding(Encoding enc);
     bool enc_eq(Encoding a, Encoding b);
+    int enc_cmp(Encoding a, Encoding b);
     bool uint256_eq(uint256_t a, uint256_t b);
+    int uint256_cmp(uint256_t a, uint256_t b);
     int write_uint256(char *buff, uint256_t val);
 
 #ifdef __cplusplus

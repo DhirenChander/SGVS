@@ -4,6 +4,7 @@
 #include "shared_mem_lib_core/ringbuff.h"
 #include <stdio.h>
 #include <string.h>
+#include <stdlib.h>
 
 int ringbuff_by_encoding(FrameBuffer *fb, Encoding enc);
 static uint256_t message_channel_id(Module src, Module dst);
@@ -507,6 +508,7 @@ bool align_rings_to_config(FrameBuffer *fb)
 {
     Encoding nil = nil_encoding();
 
+    // Keep lock for the duration of the function to prevent new encodings from being added during this function
 #ifdef _WIN32
     if (WaitForSingleObject(fb->conf_mu, INFINITE) != WAIT_OBJECT_0)
     {
@@ -514,31 +516,81 @@ bool align_rings_to_config(FrameBuffer *fb)
     }
 #endif
 
-    for (int i = 0; i < MAX_ENCODINGS; i++)
-    {
-        if (!enc_eq(fb->config->encodings[i], nil))
-        {
-            int ind = ringbuff_by_encoding(fb, fb->config->encodings[i]);
+    Encoding *encs = (Encoding *)malloc(sizeof(Encoding) * MAX_ENCODINGS);
+    uint64_t enc_count = 0;
 
-            if (ind == -1)
-            {
-                fprintf(stderr, "Aligning for encoding %llu\n", fb->config->encodings[i].id.limbs[0]);
-                if (!add_ring(fb, fb->config->encodings[i]))
-                {
+    for (int i = 0; i < MAX_ENCODINGS; i++)
+        if (!enc_eq(fb->config->encodings[i], nil))
+            encs[enc_count++] = fb->config->encodings[i];
+
+    // Only need the shared lock on direct reads to fb->rings
 #ifdef _WIN32
-                    ReleaseMutex(fb->conf_mu);
+    AcquireSRWLockShared(&fb->ring_lock);
 #endif
-                    return false;
-                }
+
+    uint256_t *ring_ids = (uint256_t *)malloc(sizeof(uint256_t) * fb->ring_count);
+
+    for (int i = 0; i < fb->ring_count; i++)
+        ring_ids[i] = fb->rings[i].id;
+
+#ifdef _WIN32
+    ReleaseSRWLockShared(&fb->ring_lock);
+#endif
+
+    qsort(encs, enc_count, sizeof(Encoding), enc_cmp);
+    qsort(ring_ids, fb->ring_count, sizeof(uint256_t), uint256_cmp);
+
+    uint256_t zero = uint256_zero();
+
+    for (int i = 0, j = 0; i < enc_count && j < fb->ring_count;)
+    {
+        int cmp = uint256_cmp(encs[i].id, ring_ids[j]);
+
+        // Prioritize hot path
+        if (cmp == 0)
+        {
+            // Mark matching ones as both zero to not be removed
+            encs[i++] = nil;
+            ring_ids[j++] = zero;
+            continue;
+        }
+
+        if (cmp > 0)
+        {
+            j++;
+            continue;
+        }
+
+        i++;
+    }
+
+    for (int i = 0; i < enc_count; i++)
+        if (!enc_eq(encs[i], nil))
+            if (!add_ring(fb, encs[i]))
+            {
+                char buff[80];
+                write_uint256(buff, ring_ids[i]);
+                fprintf(stderr, "Failed to add ring, enc id:%s\n", buff);
+            }
+
+    for (int i = 0; i < fb->ring_count; i++)
+        if (!uint256_eq(ring_ids[i], zero))
+        {
+            Encoding enc;
+            enc.id = ring_ids[i];
+            if (!remove_ring(fb, enc))
+            {
+                char buff[80];
+                write_uint256(buff, ring_ids[i]);
+                fprintf(stderr, "Failed to remove ring, id:%s\n", buff);
             }
         }
-    }
 
 #ifdef _WIN32
     ReleaseMutex(fb->conf_mu);
 #endif
+
     return true;
-    // TODO: Add code to delete old rings
 }
 
 bool push_message(FrameBuffer *fb, Message *msg)
