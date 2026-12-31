@@ -42,7 +42,7 @@ extern "C"
                 Config *config; // Used to hold data about active encodings
 #ifdef _WIN32
                 // Encs_ev is using for encoding updates, msg_evs is used for any other config updates
-                HANDLE encs_ev, conf_map, conf_mu;
+                HANDLE conf_map, conf_mu;
                 // TODO: Change this to an SRW lock
                 CRITICAL_SECTION cs;
 #endif
@@ -54,12 +54,10 @@ extern "C"
         bool push_frames(FrameBuffer *fb, Frame *f, uint32_t frame_count);
         bool try_pop_frames(FrameBuffer *fb, Encoding encoding, Frame *out, uint32_t *out_count, uint32_t max_frame_count);
         bool blocking_pop_frames(FrameBuffer *fb, Encoding encoding, Frame *out, uint32_t *out_count, uint32_t max_frame_count, uint32_t max_timeout);
-        bool request_encoding(FrameBuffer *fb, Encoding encoding);
-        bool remove_encoding(FrameBuffer *fb, Encoding encoding);
-        bool blocking_read_encodings(FrameBuffer *fb, Encoding *out, uint8_t *out_len, uint8_t max_len, uint32_t max_timeout);
+        bool request_encoding(FrameBuffer *fb, Encoding encoding, Module src);
+        bool remove_encoding(FrameBuffer *fb, Encoding encoding, Module src);
+        // bool blocking_read_encodings(FrameBuffer *fb, Encoding *out, uint8_t *out_len, uint8_t max_len, uint32_t max_timeout);
         bool align_rings_to_config(FrameBuffer *fb);
-
-        // TODO: Fix signalling on encodings and hide this method
         bool read_encodings(FrameBuffer *fb, Encoding *out, uint8_t *out_len, uint8_t max_len);
 
         bool push_message(FrameBuffer *fb, Message *msg);

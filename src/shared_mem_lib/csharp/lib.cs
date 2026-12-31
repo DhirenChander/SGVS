@@ -54,6 +54,8 @@ public enum Operation : int
     LeaveCall = 8,
     MicMuted = 9,
     MicUnmuted = 10,
+    EncodingRequested = 11,
+    EncodingRemoved = 12,
 }
 
 [StructLayout(LayoutKind.Sequential)]
@@ -192,7 +194,7 @@ public unsafe struct FrameBuffer
     public void* rings;  // RingBuffer*
     public void* config; // Config*
 #if WINDOWS
-    public IntPtr encs_ev, conf_map, conf_mu;
+    public IntPtr conf_map, conf_mu;
     public CriticalSection cs;
 #endif
     public byte ring_count;
@@ -219,9 +221,8 @@ public interface IFrameBuffer
     bool PushBytes(Encoding encoding, ReadOnlySpan<byte> data);
     (GCFrame[] frames, bool success) TryPopFrames(Encoding encoding, uint max_frame_count);
     (GCFrame[] frames, bool success) BlockingPopFrames(Encoding encoding, uint max_frame_count, uint max_timeout);
-    bool RequestEncoding(Encoding encoding);
-    bool RemoveEncoding(Encoding encoding);
-    (Encoding[] encodings, bool success) BlockingReadEncodings(uint max_len, uint max_timeout);
+    bool RequestEncoding(Encoding encoding, Module src);
+    bool RemoveEncoding(Encoding encoding, Module src);
     bool AlignRingsToConfig();
     (Encoding[] encodings, bool success) ReadEncodings(uint max_len);
     bool PushMessage(Message msg);
@@ -343,33 +344,20 @@ public unsafe class GCFrameBuffer : IFrameBuffer, IDisposable
         }
     }
 
-    public bool RequestEncoding(Encoding encoding)
+    public bool RequestEncodingAPP(Encoding encoding) => RequestEncoding(encoding, Module.Application);
+
+    public bool RequestEncoding(Encoding encoding, Module src)
     {
         ThrowIfDisposed();
-        return SharedMemLib.RequestEncoding(fbp, encoding);
+        return SharedMemLib.RequestEncoding(fbp, encoding, src);
     }
 
-    public bool RemoveEncoding(Encoding encoding)
+    public bool RemoveEncodingAPP(Encoding encoding) => RemoveEncodingAPP(encoding, Module.Application);
+
+    public bool RemoveEncoding(Encoding encoding, Module src)
     {
         ThrowIfDisposed();
-        return SharedMemLib.RemoveEncoding(fbp, encoding);
-    }
-
-    public (Encoding[] encodings, bool success) BlockingReadEncodings(uint max_len, uint max_timeout)
-    {
-        ThrowIfDisposed();
-        byte maxLen = ClampToByte(max_len);
-        if (maxLen == 0) return (Array.Empty<Encoding>(), true);
-
-        var buffer = new Encoding[maxLen];
-        bool ok;
-        byte outLen = 0;
-        fixed (Encoding* ptr = buffer)
-        {
-            ok = SharedMemLib.BlockingReadEncodings(fbp, ptr, &outLen, maxLen, max_timeout);
-        }
-
-        return FinishEncodings(buffer, ok, outLen);
+        return SharedMemLib.RemoveEncoding(fbp, encoding, src);
     }
 
     public bool AlignRingsToConfig()
@@ -512,15 +500,11 @@ public static unsafe class SharedMemLib
 
     [DllImport(Lib, CallingConvention = CC, EntryPoint = "request_encoding")]
     [return: MarshalAs(UnmanagedType.U1)]
-    internal static extern bool RequestEncoding(FrameBuffer* fb, Encoding encoding);
+    internal static extern bool RequestEncoding(FrameBuffer* fb, Encoding encoding, Module src);
 
     [DllImport(Lib, CallingConvention = CC, EntryPoint = "remove_encoding")]
     [return: MarshalAs(UnmanagedType.U1)]
-    internal static extern bool RemoveEncoding(FrameBuffer* fb, Encoding encoding);
-
-    [DllImport(Lib, CallingConvention = CC, EntryPoint = "blocking_read_encodings")]
-    [return: MarshalAs(UnmanagedType.U1)]
-    internal static extern bool BlockingReadEncodings(FrameBuffer* fb, Encoding* output, byte* outLen, byte maxLen, uint maxTimeout);
+    internal static extern bool RemoveEncoding(FrameBuffer* fb, Encoding encoding, Module src);
 
     [DllImport(Lib, CallingConvention = CC, EntryPoint = "align_rings_to_config")]
     [return: MarshalAs(UnmanagedType.U1)]

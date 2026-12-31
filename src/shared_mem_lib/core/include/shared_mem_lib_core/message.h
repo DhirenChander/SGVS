@@ -4,6 +4,7 @@
 
 #include <stdint.h>
 #include "encoding.h"
+#define MODULE_COUNT 3
 
 #ifdef __cplusplus
 extern "C"
@@ -31,6 +32,8 @@ extern "C"
         // application -> network: stop or resume sending your mic audio to the call
         MIC_MUTED,
         MIC_UNMUTED,
+        ENCODING_REQUESTED,
+        ENCODING_REMOVED,
     } Operation;
 
     typedef struct

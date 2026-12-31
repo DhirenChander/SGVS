@@ -101,7 +101,7 @@ func relayIncomingVideoToBuffer(track *webrtc.TrackRemote, fb frameBuffer) error
 	enc := shared_mem_lib.NewVideoEncoding(videoBitrateKbps, videoBitrateKbps, defaultVideoWidth, defaultVideoHeight, defaultVideoFrameRate)
 	enc.SetIncoming()
 
-	if !fb.RequestEncoding(enc) {
+	if !fb.RequestEncodingNET(enc) {
 		return fmt.Errorf("Failed to request video encoding")
 	}
 

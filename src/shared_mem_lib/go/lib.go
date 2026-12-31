@@ -50,6 +50,8 @@ const (
 	LeaveCall
 	MicMuted
 	MicUnmuted
+	EncodingRequested
+	EncodingRemoved
 )
 
 type Module int
@@ -133,24 +135,20 @@ func (fb *FrameBuffer) BlockingPopFrames(enc Encoding, maxFrames uint32, maxTime
 	return true, out[:n]
 }
 
-// bool blocking_read_encodings(FrameBuffer *fb, Encoding *out, uint8_t *out_len, uint8_t max_len, uint32_t max_timeout);
-func (fb *FrameBuffer) BlockingReadEncodings(maxLen uint8, maxTimeout uint32) ([]Encoding, bool) {
-	encs := make([]Encoding, maxLen)
-	var outLen uint8
-
-	if !bool(C.blocking_read_encodings(fb.c(), (*C.Encoding)(&encs[0]), (*C.uint8_t)(&outLen), C.uint8_t(maxLen), C.uint32_t(maxTimeout))) {
-		return nil, false
-	}
-
-	return encs[:outLen], true
+func (fb *FrameBuffer) RequestEncodingNET(enc Encoding) bool {
+	return fb.RequestEncoding(enc, Network)
 }
 
-func (fb *FrameBuffer) RequestEncoding(enc Encoding) bool {
-	return bool(C.request_encoding(fb.c(), C.Encoding(enc)))
+func (fb *FrameBuffer) RequestEncoding(enc Encoding, src Module) bool {
+	return bool(C.request_encoding(fb.c(), C.Encoding(enc), C.Module(src)))
 }
 
-func (fb *FrameBuffer) RemoveEncoding(enc Encoding) bool {
-	return bool(C.remove_encoding(fb.c(), C.Encoding(enc)))
+func (fb *FrameBuffer) RemoveEncodingNET(enc Encoding) bool {
+	return fb.RemoveEncoding(enc, Network)
+}
+
+func (fb *FrameBuffer) RemoveEncoding(enc Encoding, src Module) bool {
+	return bool(C.remove_encoding(fb.c(), C.Encoding(enc), C.Module(src)))
 }
 
 // bool read_encodings(FrameBuffer *fb, Encoding *out, uint8_t *out_len, uint8_t max_len);

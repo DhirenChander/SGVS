@@ -93,7 +93,7 @@ func relayIncomingAudioToBuffer(track *webrtc.TrackRemote, fb frameBuffer) error
 	enc := shared_mem_lib.NewAudioEncoding(true) // Is_input is not important here
 	enc.SetIncoming()
 
-	if !fb.RequestEncoding(enc) {
+	if !fb.RequestEncodingNET(enc) {
 		return fmt.Errorf("Failed to request encoding")
 	}
 

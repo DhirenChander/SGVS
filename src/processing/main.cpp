@@ -63,7 +63,7 @@ int main(int argc, char *argv[])
     shared_mem_client::Encoding enc = shared_mem_client::new_audio_encoding(true);
     shared_mem_client::set_encoding_outgoing(&enc);
 
-    fb.request_encoding(enc);
+    fb.request_encoding_pro(enc);
     fb.align_rings_to_config();
 
     ProcessAudioReader micReader(L"");

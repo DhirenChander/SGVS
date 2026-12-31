@@ -223,7 +223,7 @@ func (mfb *mockFrameBuffer) PushFrames(fs []shared_mem_lib.GCFrame) bool {
 	return true
 }
 
-func (mfb *mockFrameBuffer) RequestEncoding(enc shared_mem_lib.Encoding) bool {
+func (mfb *mockFrameBuffer) RequestEncodingNET(enc shared_mem_lib.Encoding) bool {
 	return true
 }
 

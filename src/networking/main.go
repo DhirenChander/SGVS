@@ -22,7 +22,7 @@ type frameBuffer interface {
 		maxFrames uint32,
 		maxTimeout uint32,
 	) (bool, []shared_mem_lib.GCFrame)
-	RequestEncoding(enc shared_mem_lib.Encoding) bool
+	RequestEncodingNET(enc shared_mem_lib.Encoding) bool
 	AlignRingsToConfig() bool
 	PushMessage(msg *shared_mem_lib.Message) bool
 	BlockingPopMessage(src, dst shared_mem_lib.Module, max_timeout uint32) (shared_mem_lib.Message, bool)

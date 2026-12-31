@@ -40,7 +40,6 @@ bool add_ring(FrameBuffer *fb, Encoding enc)
     if (!open_ring(&rb, (enc.type == Audio) ? 1275 : 500000, (enc.type == Audio) ? 201 : 121))
         return false;
 
-
 #ifdef _WIN32
     // TODO: Change this to SRW Exclusive
     EnterCriticalSection(&fb->cs);
@@ -60,7 +59,6 @@ bool add_ring(FrameBuffer *fb, Encoding enc)
 #ifdef _WIN32
     LeaveCriticalSection(&fb->cs);
 #endif
-
 
     free_ringbuffer(&rb);
 
@@ -105,7 +103,7 @@ bool remove_ring(FrameBuffer *fb, Encoding enc)
     return true;
 }
 
-bool request_encoding(FrameBuffer *fb, Encoding enc)
+bool request_encoding(FrameBuffer *fb, Encoding enc, Module src)
 {
     if (config_has_encoding(fb->config, enc))
     {
@@ -138,9 +136,20 @@ bool request_encoding(FrameBuffer *fb, Encoding enc)
                 return false;
             }
 
-#ifdef _WIN32
-            SetEvent(fb->encs_ev); // Only set the event on suc
-#endif
+            Message msg;
+            memcpy(&msg.data[0], &enc.id, sizeof(uint256_t));
+            msg.opcode = ENCODING_REQUESTED;
+            msg.src = src;
+
+            for (int i = 0; i < MODULE_COUNT; i++)
+                if ((Module)i != src)
+                {
+                    // Safe to re-use message since push_message is single threaded
+                    // Note: Maybe transactions would be better for this, currently a fail could lead to mismatched states
+                    msg.dest = (Module)i;
+                    if (!push_message(fb, &msg))
+                        fprintf(stderr, "Warning: Failed to notify Module %d of new encoding from Module %d\n", i, (int)src);
+                }
 
             return true;
         }
@@ -202,7 +211,7 @@ bool blocking_read_encodings(FrameBuffer *fb, Encoding *out, uint8_t *out_len, u
     return read_encodings(fb, out, out_len, max_len);
 }
 
-bool remove_encoding(FrameBuffer *fb, Encoding enc)
+bool remove_encoding(FrameBuffer *fb, Encoding enc, Module src)
 {
 #ifdef _WIN32
     if (WaitForSingleObject(fb->conf_mu, INFINITE) != WAIT_OBJECT_0)
@@ -228,9 +237,20 @@ bool remove_encoding(FrameBuffer *fb, Encoding enc)
                 return false;
             }
 
-#ifdef _WIN32
-            SetEvent(fb->encs_ev);
-#endif
+            Message msg;
+            memcpy(&msg.data[0], &enc.id, sizeof(uint256_t));
+            msg.opcode = ENCODING_REMOVED;
+            msg.src = src;
+
+            for (int i = 0; i < MODULE_COUNT; i++)
+                if ((Module)i != src)
+                {
+                    // Safe to re-use message since push_message is single threaded
+                    // Note: Maybe transactions would be better for this, currently a fail could lead to mismatched states
+                    msg.dest = (Module)i;
+                    if (!push_message(fb, &msg))
+                        fprintf(stderr, "Warning: Failed to notify Module %d of removed encoding from Module %d\n", i, (int)src);
+                }
 
             return true;
         }
@@ -268,10 +288,10 @@ int ringbuff_by_encoding(FrameBuffer *fb, Encoding enc)
     return ind;
 }
 
-//Generated With Claude
-// Copies the ring's handle under the lock so a blocking pop or push can run without holding it.
-// The copy only holds pointers and handles into the shared mapping, and nothing removes rings while frames move.
-// add_ring only appends rings that are already open, so a ring found here is always usable.
+// Generated With Claude
+//  Copies the ring's handle under the lock so a blocking pop or push can run without holding it.
+//  The copy only holds pointers and handles into the shared mapping, and nothing removes rings while frames move.
+//  add_ring only appends rings that are already open, so a ring found here is always usable.
 static bool copy_ring_by_encoding(FrameBuffer *fb, Encoding enc, RingBuffer *out)
 {
     bool found = false;
@@ -505,6 +525,7 @@ bool align_rings_to_config(FrameBuffer *fb)
     // TODO: Add code to delete old rings
 }
 
+// Note: Other functions rely on this being single threaded!
 bool push_message(FrameBuffer *fb, Message *msg)
 {
     Slot slot;

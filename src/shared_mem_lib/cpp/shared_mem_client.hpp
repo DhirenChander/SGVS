@@ -114,20 +114,24 @@ namespace shared_mem_client
             return ::blocking_pop_frames(&fb_, encoding, out, out_count, max_frame_count, max_timeout);
         }
 
-        bool request_encoding(Encoding encoding)
+        bool request_encoding_pro(Encoding encoding) 
         {
-            return ::request_encoding(&fb_, encoding);
+            return request_encoding(encoding, ::Processor);
         }
 
-        bool remove_encoding(Encoding encoding)
+        bool request_encoding(Encoding encoding, Module src)
         {
-            return ::remove_encoding(&fb_, encoding);
+            return ::request_encoding(&fb_, encoding, src);
         }
 
-        // blocking_read_encodings(FrameBuffer *fb, Encoding *out, uint8_t *out_len, uint8_t max_len, uint32_t max_timeout)
-        bool blocking_read_encodings(Encoding *out, uint8_t *out_len, uint8_t max_len, uint32_t max_timeout)
+        bool remove_encoding_pro(Encoding encoding) 
         {
-            return ::blocking_read_encodings(&fb_, out, out_len, max_len, max_timeout);
+            return remove_encoding(encoding, ::Processor);
+        }
+
+        bool remove_encoding(Encoding encoding, Module src)
+        {
+            return ::remove_encoding(&fb_, encoding, src);
         }
 
         bool align_rings_to_config()

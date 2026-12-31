@@ -90,7 +90,7 @@ public sealed partial class NetworkMeetingService
     private SharedMemLibrary.Encoding RequestOutgoingVideo()
     {
         var outgoing = VideoEncodings.NewOutgoing();
-        if (!_sharedMemory.RequestEncoding(outgoing))
+        if (!_sharedMemory.RequestEncodingAPP(outgoing))
             throw new InvalidOperationException("the shared memory video channel is unavailable.");
         return outgoing;
     }
