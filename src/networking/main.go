@@ -61,7 +61,7 @@ func main() {
 // Waits for a message from the application and then sets up the call, either as the host or the attendee
 func startCallOnMessage(fb frameBuffer) (
 	*webrtc.PeerConnection,
-	chan *webrtc.DataChannel,
+	*webrtc.DataChannel,
 	chan bool, //Signals dataChannel is open
 	chan webrtc.DataChannelMessage,
 	error,
@@ -99,12 +99,7 @@ func startCallOnMessage(fb frameBuffer) (
 	}
 
 	if host {
-		peerConnection, dataChan, dataChanOpen, messages, err := setupPcAsHost(fb)
-
-		dcReady := make(chan *webrtc.DataChannel, 1)
-		dcReady <- dataChan
-
-		return peerConnection, dcReady, dataChanOpen, messages, err
+		return setupPcAsHost(fb)
 
 	} else {
 		return setupPcAsAttendee(fb, offerSDP)
@@ -121,20 +116,20 @@ func setupPcAsHost(fb frameBuffer) (
 
 	fmt.Println("Setting up host")
 
-	offerPc, dataChan, dataChanOpen, messages, media, err := generateOffer()
+	initOfferPc, initDataChan, initDataChanOpen, initMessages, err := generateMinimalOffer()
 
 	if err != nil {
-		return nil, nil, nil, nil, fmt.Errorf("Error generating offer: %s\n", err)
+		return nil, nil, nil, nil, fmt.Errorf("Error generating minimal offer: %s\n", err)
 	}
 
 	fmt.Println("Offer SDP:")
-	fmt.Println(getSDPStr(offerPc))
+	fmt.Println(getSDPStr(initOfferPc))
 
-	keepConnection := false
+	initPcClosed := false
 	defer func() {
-		if !keepConnection {
+		if !initPcClosed {
 			//If setup fails we may get an error on close, but we can ignore it
-			_ = offerPc.Close()
+			_ = initOfferPc.Close()
 		}
 	}()
 
@@ -166,16 +161,44 @@ func setupPcAsHost(fb frameBuffer) (
 	}*/
 
 	if err != nil {
-		return nil, nil, nil, nil, fmt.Errorf("Error reading answer: %s\n", err)
+		return nil, nil, nil, nil, fmt.Errorf("Error reading minimal answer: %s\n", err)
 	}
 
 	//apply answer to connection
-	err = applyAnswer(offerPc, answerStr)
+	err = applyAnswer(initOfferPc, answerStr)
+	if err != nil {
+		return nil, nil, nil, nil, fmt.Errorf("Error applying minimal answer: %s\n", err)
+	}
+
+	//Setup full connection once minimal connection established
+	offerPc, dataChan, dataChanOpen, messages, media, err := generateFullOffer()
+	keepConnection := false
+	defer func() {
+		if !keepConnection {
+			//If setup fails we may get an error on close, but we can ignore it
+			_ = offerPc.Close()
+		}
+	}()
+
+	if err != nil {
+		return nil, nil, nil, nil, fmt.Errorf("Error generating full offer: %s\n", err)
+	}
+
+	//Send offer over data channel
+	<-initDataChanOpen
+	initDataChan.SendText(getSDPStr(offerPc))
+
+	//TODO: add timeout
+	answerMsg := <-initMessages
+	answer := string(answerMsg.Data)
+
+	err = applyAnswer(offerPc, answer)
 	if err != nil {
 		return nil, nil, nil, nil, fmt.Errorf("Error applying answer: %s\n", err)
 	}
 
-	//TODO: setup full connection once minimal connection established
+	initOfferPc.Close()
+	initPcClosed = true
 
 	//Relay voice audio and the screen stream
 	relayMediaOnceConnected(media, fb)
@@ -186,7 +209,7 @@ func setupPcAsHost(fb frameBuffer) (
 
 func setupPcAsAttendee(fb frameBuffer, SDPStr string) (
 	*webrtc.PeerConnection,
-	chan *webrtc.DataChannel,
+	*webrtc.DataChannel,
 	chan bool, //Signals when dataChannel is open (by closing itself)
 	chan webrtc.DataChannelMessage, //Messages are sent here
 	error) {
@@ -194,11 +217,33 @@ func setupPcAsAttendee(fb frameBuffer, SDPStr string) (
 	fmt.Println("Setting up attendee")
 
 	// generateAnswer closes the connection itself if it fails
-	answerPc, dcReady, dataChanOpen, messages, media, err := generateAnswer(SDPStr)
+	initAnswerPc, initDcReady, initDataChanOpen, initMessages, err := generateMinimalAnswer(SDPStr)
 	if err != nil {
-		return nil, nil, nil, nil, fmt.Errorf("Error generating answer: %s\n", err)
+		return nil, nil, nil, nil, fmt.Errorf("Error generating minimal answer: %s\n", err)
 	}
 
+	initPcClosed := false
+	defer func() {
+		if !initPcClosed {
+			//If setup fails we may get an error on close, but we can ignore it
+			_ = initAnswerPc.Close()
+		}
+	}()
+
+	fmt.Println("Answer SDP:")
+	fmt.Println(getSDPStr(initAnswerPc))
+
+	//TODO: Send SDP to application
+
+	//TODO: setup full connection once minimal connection established
+	initDataChan := <-initDcReady
+	<-initDataChanOpen
+
+	//Wait for offer
+	offerMsg := <-initMessages
+	offerSPDstr := string(offerMsg.Data)
+
+	answerPc, dcReady, dataChanOpen, messages, media, err := generateFullAnswer(offerSPDstr)
 	keepConnection := false
 	defer func() {
 		if !keepConnection {
@@ -207,18 +252,22 @@ func setupPcAsAttendee(fb frameBuffer, SDPStr string) (
 		}
 	}()
 
-	fmt.Println("Answer SDP:")
-	fmt.Println(getSDPStr(answerPc))
+	if err != nil {
+		return nil, nil, nil, nil, fmt.Errorf("Error generating full answer: %s\n", err)
+	}
 
-	//TODO: Send SDP to application
+	//Send answer
+	initDataChan.SendText(getSDPStr(answerPc))
 
-	//TODO: setup full connection once minimal connection established
+	dataChannel := <-dcReady
+	initAnswerPc.Close()
+	initPcClosed = true
 
 	//Relay voice audio and the screen stream, once. A second relay would add a second reader to the outgoing ring
 	relayMediaOnceConnected(media, fb)
 
 	keepConnection = true
-	return answerPc, dcReady, dataChanOpen, messages, nil
+	return answerPc, dataChannel, dataChanOpen, messages, nil
 }
 
 // TODO: Move to helper file?

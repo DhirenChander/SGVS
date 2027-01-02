@@ -418,8 +418,8 @@ func applyAnswer(pc *webrtc.PeerConnection, SDP string) error {
 	})
 }
 
-// Starts every relay between this peer connection and shared memory: voice and screen video, both directions.
-// Doesn't block, the relays run on their own goroutines
+// Starts all relays between peer connection and shared memory
+// voice and video, both directions
 func relayMediaOnceConnected(m *peerMedia, fb frameBuffer) {
 	goAndPrintIfError(func() error { return relayAudioOnceConnected(m.VoiceTrack, m.RemoteVoice, fb) })
 
