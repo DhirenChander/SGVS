@@ -1,0 +1,3 @@
+[submodule "src/networking/custom-packages/interceptor"]
+	path = src/networking/custom-packages/interceptor
+	url = https://github.com/DhirenChander/interceptor
