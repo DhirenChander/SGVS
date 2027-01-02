@@ -16,7 +16,7 @@ import (
 // The raw SDP is a few KB of text. Deflate + URL-safe base64 turns it into a single-line
 // string people can copy and paste. This is the "connection string" shown in the UI.
 
-// Upper bound when decompressing, so a malicious string can't expand into gigabytes
+// Upper bound when decompressing
 const maxSDPBytes = 64 * 1024
 
 func getSDPStr(pc *webrtc.PeerConnection) string {
@@ -38,6 +38,7 @@ func readSDP(reader *bufio.Reader) (string, error) {
 	}
 }
 
+// Generated with AI
 func encodeSDP(sdp string) (string, error) {
 	var buf bytes.Buffer
 	w, err := flate.NewWriter(&buf, flate.BestCompression)
@@ -53,6 +54,7 @@ func encodeSDP(sdp string) (string, error) {
 	return base64.RawURLEncoding.EncodeToString(buf.Bytes()), nil
 }
 
+// Generated with AI
 func decodeSDP(code string) (string, error) {
 	code = strings.TrimSpace(code)
 	if code == "" {

@@ -67,7 +67,7 @@ func startCallOnMessage(fb frameBuffer) (
 	error,
 ) {
 	host := true
-	offerSDP := "" //Set if message that we are attendee, and gives SDP
+	offerSDP := "" //Assigned a value if we receive a message that we are attendee
 
 	//TODO: Wait for message from application
 	for {
@@ -175,6 +175,8 @@ func setupPcAsHost(fb frameBuffer) (
 		return nil, nil, nil, nil, fmt.Errorf("Error applying answer: %s\n", err)
 	}
 
+	//TODO: setup full connection once minimal connection established
+
 	//Relay voice audio and the screen stream
 	relayMediaOnceConnected(media, fb)
 
@@ -209,6 +211,8 @@ func setupPcAsAttendee(fb frameBuffer, SDPStr string) (
 	fmt.Println(getSDPStr(answerPc))
 
 	//TODO: Send SDP to application
+
+	//TODO: setup full connection once minimal connection established
 
 	//Relay voice audio and the screen stream, once. A second relay would add a second reader to the outgoing ring
 	relayMediaOnceConnected(media, fb)

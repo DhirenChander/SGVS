@@ -84,8 +84,161 @@ func (m *peerMedia) onTrack(remoteTrack *webrtc.TrackRemote, _ *webrtc.RTPReceiv
 	}
 }
 
+func generateMinimalOffer() (
+	*webrtc.PeerConnection,
+	*webrtc.DataChannel,
+	chan bool, //Signals when dataChannel is open
+	chan webrtc.DataChannelMessage, //Messages are sent to here (should this be an input instead of output?)
+	error) {
+
+	// create a peer connection
+	pc, err := peerAPI.NewPeerConnection(ICEConfiguration)
+	if err != nil {
+		return nil, nil, nil, nil, err
+	}
+
+	keepConnection := false
+	defer func() {
+		if !keepConnection {
+			//If setup fails we may get an error on close, but we can ignore it
+			_ = pc.Close()
+		}
+	}()
+
+	//Start with initial data channel for sending application messages
+	//This will let us add appropriate transcievers after the connection is established
+	dataChannel, err := pc.CreateDataChannel(managementChannelName, nil)
+	if err != nil {
+		return nil, nil, nil, nil, err
+	}
+
+	dataChanOpen := make(chan bool, 1)
+	dcMessages := make(chan webrtc.DataChannelMessage, 1)
+
+	dataChannel.OnMessage(func(msg webrtc.DataChannelMessage) {
+		dcMessages <- msg
+	})
+
+	dataChannel.OnOpen(func() {
+		dataChanOpen <- true
+		close(dataChanOpen)
+	})
+
+	// create a first offer that does not contain any local candidates
+	offer, err := pc.CreateOffer(nil)
+	if err != nil {
+		return nil, nil, nil, nil, err
+	}
+
+	// closed when the gathering of local candidates is complete.
+	gatherComplete := webrtc.GatheringCompletePromise(pc)
+
+	// apply the offer
+	err = pc.SetLocalDescription(offer)
+	if err != nil {
+		return nil, nil, nil, nil, err
+	}
+
+	// wait for gathering of all local candidates
+	// Add timeout?
+	<-gatherComplete
+
+	// compute the local offer again
+	offer2 := pc.LocalDescription()
+
+	// This second offer contains all candidates, can be sent to peer
+
+	// Check that it contains at least one candidate
+	// Move this check outside of this function if needed
+	if !strings.Contains(offer2.SDP, "\na=candidate:") {
+		return nil, nil, nil, nil, fmt.Errorf("No SDP candidates found, offer is not usable")
+	}
+
+	keepConnection = true
+	return pc, dataChannel, dataChanOpen, dcMessages, nil
+
+}
+
+func generateMinimalAnswer(offerSDP string) (
+	*webrtc.PeerConnection,
+	chan *webrtc.DataChannel, //Return a channel that will recieve the DataChannel once it is created
+	//                          Because channel is only received once host finished setup, we cannot wait for channel here
+
+	chan bool, //Signals when dataChannel is open
+	chan webrtc.DataChannelMessage, //Messages are sent to here
+	error) {
+
+	pc, err := peerAPI.NewPeerConnection(ICEConfiguration)
+	if err != nil {
+		return nil, nil, nil, nil, err
+	}
+
+	// Close the connection if setup fails
+	keepConnection := false
+	defer func() {
+		if !keepConnection {
+			//If setup fails we may get an error on close, but we can ignore it
+			_ = pc.Close()
+		}
+	}()
+
+	remoteOffer := webrtc.SessionDescription{
+		Type: webrtc.SDPTypeOffer,
+		SDP:  offerSDP,
+	}
+
+	dataChanOpen := make(chan bool, 1)
+	dcMessages := make(chan webrtc.DataChannelMessage, 1)
+
+	dcReady := make(chan *webrtc.DataChannel, 1)
+
+	//Called when a data channel is created by the remote
+	pc.OnDataChannel(func(dc *webrtc.DataChannel) {
+		fmt.Println("Data Channel Created by Remote: " + dc.Label())
+		if dc.Label() != managementChannelName {
+			return
+		}
+
+		dc.OnMessage(func(msg webrtc.DataChannelMessage) {
+			dcMessages <- msg
+		})
+
+		dc.OnOpen(func() {
+			dataChanOpen <- true
+			close(dataChanOpen)
+		})
+
+		dcReady <- dc
+	})
+
+	if err := pc.SetRemoteDescription(remoteOffer); err != nil {
+		return nil, nil, nil, nil, err
+	}
+
+	answer, err := pc.CreateAnswer(nil)
+	if err != nil {
+		return nil, nil, nil, nil, err
+	}
+
+	gatherComplete := webrtc.GatheringCompletePromise(pc)
+	if err := pc.SetLocalDescription(answer); err != nil {
+		return nil, nil, nil, nil, err
+	}
+
+	// wait for gathering of candidates to complete
+	<-gatherComplete
+
+	localAnswer := pc.LocalDescription()
+	if localAnswer == nil {
+		return nil, nil, nil, nil, fmt.Errorf("Local answer could not be generated")
+	}
+
+	keepConnection = true
+	return pc, dcReady, dataChanOpen, dcMessages, nil
+}
+
 // Setting up connections
-func generateOffer() (
+func generateFullOffer() (
 	*webrtc.PeerConnection,
 	*webrtc.DataChannel,
 	chan bool, //Signals when dataChannel is open
@@ -168,7 +321,7 @@ func generateOffer() (
 	return pc, dataChannel, dataChanOpen, dcMessages, pm, nil
 }
 
-func generateAnswer(offerSDP string) (
+func generateFullAnswer(offerSDP string) (
 	*webrtc.PeerConnection,
 	chan *webrtc.DataChannel, //Return a channel that will recieve the DataChannel once it is created
 	//                          Because channel is only received once host finished setup, we cannot wait for channel here
